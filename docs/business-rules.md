@@ -33,17 +33,17 @@ Các quy tắc được đánh số theo thứ tự ra đời, nhưng nằm tron
 | R4–R6 | B. Sản phẩm và lãi suất |
 | R7–R11 | C. Cách tính lãi |
 | R12–R15 | D. Vòng đời gói |
-| R16–R21 | E. Đáo hạn và tái đầu tư |
+| R16–R21, R82–R84 | E. Đáo hạn và tái đầu tư |
 | R22–R26, R51–R53 | F. Rút trước hạn |
 | R27–R31, R54–R60 | G. Nạp và rút qua bên thứ ba |
 | R32–R35 | H. Sổ cái |
 | R36–R39 | I. Ràng buộc bổ sung từ thiết kế database |
-| L1–L10 | J. Giới hạn đã biết |
+| L1–L13 | J. Giới hạn đã biết |
 | R40–R42 | K. Tính lãi hàng ngày |
 | R43–R50 | L. Quyết toán khi đáo hạn |
 | R61–R64, R72–R81 | M. Xác thực và phân quyền |
 | R65–R68 | N. Quy ước API |
-| R69–R71 | O. Quản trị và môi trường dev |
+| R69–R71, R85–R96 | O. Quản trị và môi trường dev |
 
 ---
 
@@ -126,6 +126,9 @@ ACTIVE ──► MATURED ──► CLOSED     (nhận gốc + lãi về ví)
 | **R19** | Job đáo hạn chạy mỗi ngày lúc 00:05. Nếu lỡ nhiều ngày, lần chạy sau **xử lý bù tất cả gói có ngày đáo hạn ≤ hôm nay**. Lãi vẫn tính theo đúng ngày đáo hạn thực. |
 | **R20** | Mỗi gói xử lý trong transaction riêng. Gói lỗi được ghi lại để thử lại, không chặn các gói khác. |
 | **R21** | Đáo hạn rơi vào cuối tuần hoặc lễ vẫn xử lý bình thường (hệ thống mô phỏng, không phụ thuộc lịch ngân hàng). |
+| **R82** | Job nhắc đáo hạn chạy **00:10 mỗi ngày** (giờ Việt Nam), sau job đáo hạn 00:05. Mỗi ngày quét gói `ACTIVE` có ngày đáo hạn trong khoảng **[hôm nay, hôm nay + 3 ngày]** và gửi nhắc ở hai mốc: còn **3 ngày** và còn **1 ngày**. Nếu job lỡ một ngày (còn 2 ngày) thì vẫn gửi mốc 3 ngày nếu chưa gửi; không nhắc trùng. |
+| **R83** | Mỗi gói được nhắc trong **một transaction riêng**, khóa dòng gói và kiểm tra lại `ACTIVE` (R26), nên gói vừa rút sớm hoặc vừa quyết toán không bị nhắc nhầm. Sự kiện ghi vào outbox với khóa `maturity-reminder:{accountId}:{milestone}`; một gói lỗi không chặn các gói khác (R20). |
+| **R84** | Email nhắc đáo hạn chỉ gửi cho user **đang `ACTIVE` và đã xác thực email**; user không đủ điều kiện thì sự kiện được đánh dấu đã xử lý và bỏ qua. Consumer gửi **at-least-once**: chỉ đánh dấu đã xử lý sau khi gửi thành công, gặp lại cùng `eventId` thì bỏ qua. |
 
 ## F. Rút trước hạn
 
@@ -196,8 +199,11 @@ Ghi chú: ví của user không bao giờ âm (`ck_wallets_user_no_overdraft`), 
 | **L6** | Lệnh rút `UNKNOWN` mà cổng báo không có dấu vết sau 2 giờ bị tự động trả tiền về ví. Nếu cổng thật xử lý lệnh đó rất muộn (hiếm gặp), user có thể nhận tiền hai lần. | Khi dùng cổng thật: thêm quy trình duyệt thủ công và cảnh báo. |
 | **L7** | Refresh token đã thu hồi được theo phiên (R72–R74), nhưng **access token** vẫn là JWT stateless: sau logout hoặc sau khi khóa tài khoản, access token đã cấp vẫn dùng được tới khi hết hạn (tối đa 1 giờ). Muốn thu hồi ngay phải thêm denylist hoặc rút ngắn TTL. Giới hạn đăng nhập là bộ đếm trong bộ nhớ của từng instance: mất khi restart và không chia sẻ giữa nhiều instance. | Chấp nhận được với TTL 1 giờ. Trước khi cho người thật dùng: cân nhắc denylist access token và chuyển bộ đếm sang Redis nếu chạy nhiều instance. |
 | **L8** | Sao kê đã lọc theo loại giao dịch, ngăn số dư, hướng tiền, khoảng ngày, khoảng tiền và từ khoá mô tả; export CSV giới hạn 10.000 dòng mỗi lần (header `X-Export-Truncated` báo khi bị cắt). Danh sách gói tiết kiệm không kèm lãi tạm tính (chỉ có ở màn hình chi tiết) để tránh truy vấn lặp theo từng gói. | Khi cần export nhiều hơn 10.000 dòng (chuyển sang job nền) hoặc hiển thị lãi tạm tính hàng loạt. |
-| **L9** | Chưa có nhật ký kiểm toán cho thao tác của admin (ai đổi gì, khi nào, giá trị cũ và mới). Hai admin sửa cùng một sản phẩm cùng lúc thì bản ghi sau thắng. | Khi có nhiều admin: thêm bảng nhật ký và cột phiên bản cho sản phẩm. |
+| **L9** | Nhật ký kiểm toán admin **đã có** (R85–R88): ghi cùng transaction với thay đổi, bất biến ở tầng database, xem qua API. Giới hạn còn lại: chỉ ghi thao tác admin **qua API**, không ghi thay đổi trực tiếp trong database; không có chuỗi băm nối tiếp hoặc chữ ký nên người có quyền DBA vẫn có thể sửa cả bảng; chưa có chính sách lưu trữ/xóa. Khóa lạc quan chỉ áp dụng cho sản phẩm; khóa/mở khóa user dùng khóa dòng. | Khi cần tuân thủ kiểm toán thật: thêm chuỗi băm, lưu trữ tập trung và chính sách retention. |
 | **L10** | Email gửi đồng bộ sau khi commit, không retry tự động, không theo dõi bounce/complaint. Chỉ có cooldown theo user (60 giây) cho endpoint gửi lại/quên mật khẩu; **chưa** giới hạn theo IP nên một IP có thể gửi mail cho nhiều email khác nhau. Nhà cung cấp SMTP free có hạn mức và có thể chặn. | Khi có người dùng thật: dùng outbox/queue cho email, thêm retry và theo dõi bounce, giới hạn theo IP (hoặc chuyển sang Redis nếu chạy nhiều instance). |
+| **L11** | L5 và L6 vẫn chỉ ghi log: **chưa có bảng sự cố** và **chưa có API duyệt thủ công** lệnh rút `UNKNOWN`. Dashboard chỉ hiển thị cảnh báo tổng hợp (`WITHDRAWAL_STUCK`, `LEDGER_INCONSISTENT`, ...) và số lệnh đang mở, không có hàng đợi "cần xử lý thủ công", không lưu người xử lý hay thời điểm xử lý. | Khi có vận hành thật: thêm bảng sự cố và endpoint duyệt/từ chối, ghi audit cho từng quyết định. |
+| **L12** | Mỗi lần gọi dashboard, câu đối soát quét **toàn bộ** `ledger_entries` và `wallets`, nên chi phí tăng theo kích thước sổ cái; các số liệu khác cũng chạy lại từ đầu, không cache. | Khi sổ cái lớn: chuyển đối soát sang job định kỳ, lưu kết quả, hoặc dùng materialized view. |
+| **L13** | Lãi dự kiến trên dashboard tính bằng SQL số nguyên (`principal × rate×10000 × term_days / 3650000`) để không nạp entity; công thức này **lặp lại** `InterestCalculator` và phải sửa cùng lúc. Đây là lãi **cả kỳ** của gói `ACTIVE`, không phải lãi đã tích lũy đến hôm nay. | Khi đổi công thức hoặc cách làm tròn (R2, R8): sửa cả `InterestCalculator` và `DashboardQueries`, chạy test đối chiếu. |
 
 ## K. Tính lãi hàng ngày
 
@@ -257,6 +263,18 @@ Hệ quả: số ngày đã ghi lãi của một gói bằng số ngày đã g�
 | **R69** | Chỉ vai trò `ADMIN` được quản lý sản phẩm: tạo (mã gồm chữ in hoa, số, gạch dưới, 3 đến 30 ký tự), đổi lãi suất (0% đến 20%/năm, R36), ngừng bán. Đổi lãi suất **không** ảnh hưởng gói đã mở (R5); chỉ áp dụng cho gói mở mới và các kỳ tái tục sau đó (R17). Ngừng bán không ảnh hưởng gói đang chạy, nhưng chặn mở mới và chuyển các gói tái tục về trả hết (R18). |
 | **R70** | Quyền `ADMIN` không bao giờ được cấp qua API hay cấu hình tự động. Người vận hành cấp thủ công trong database cho một tài khoản đã đăng ký, rồi tài khoản đó đăng nhập lại để nhận token mới (vai trò nằm trong token). |
 | **R71** | Endpoint nạp tiền thử `/api/dev/credit` chỉ tồn tại khi chạy với profile `dev`, tối đa 100.000.000đ mỗi lần, và không bao giờ được bật ở môi trường thật. Tiền nạp thử vẫn đi qua sổ cái hai chiều như một lần nạp bình thường (R37). |
+| **R85** | Mọi thao tác admin làm thay đổi dữ liệu ghi **một dòng nhật ký** trong **cùng transaction** với thay đổi đó: một trong hai lỗi thì cả hai bị hủy. Thao tác không đổi gì (đặt lại đúng lãi suất, ngừng bán lần hai, khóa user đã khóa, mở khóa user đang hoạt động) **không** ghi nhật ký. |
+| **R86** | Nhật ký admin (`admin_audit_logs`) **chỉ ghi thêm**: database chặn `UPDATE`/`DELETE` bằng trigger. Mỗi dòng có id admin, hành động, `target_type` + `target_key`, giá trị cũ/mới dạng JSON (NULL khi tạo mới) và thời điểm; lý do khóa/mở khóa (nếu có, tối đa 255 ký tự) nằm trong `new_value.reason`. |
+| **R87** | `GET /api/admin/audit-logs` chỉ ADMIN, trả **mới nhất trước**, lọc tùy chọn theo `action` và `target` (mã sản phẩm hoặc id user), phân trang `page`/`size` với `size` tối đa 100 (R68). |
+| **R88** | Sản phẩm có cột `version` (khóa lạc quan). Hai admin sửa cùng một sản phẩm thì bên ghi sau nhận **409**, phải tải lại rồi thử lại; không mất bản cập nhật nào. |
+| **R89** | `GET /api/admin/dashboard` chỉ ADMIN và **chỉ đọc**. Toàn bộ số liệu lấy trong **một snapshot** (`REPEATABLE READ`), không khóa dòng nào, nên không tranh chấp với giao dịch tiền (L1, L2). |
+| **R90** | Dashboard trả: số user (tổng, đã xác thực, chưa xác thực, bị khóa, admin, đăng ký trong 7 ngày); gói `ACTIVE` (số gói, tổng gốc, lãi cả kỳ theo R8, theo từng sản phẩm); gói sắp đáo hạn trong **[hôm nay, hôm nay + 7 ngày]** (cả hai đầu) và gói **quá hạn** (`maturity_date < hôm nay`); số dư ví hệ thống và ví user; giao dịch nạp/rút `PENDING`/`UNKNOWN` gom theo hướng và trạng thái kèm tuổi lệnh cũ nhất; outbox chưa gửi; kết quả đối soát sổ cái. |
+| **R91** | Đối soát sổ cái tính trong **một câu SQL** trên cùng snapshot: tổng `ledger_entries.amount` phải bằng 0, tổng `available + held` của mọi ví phải bằng 0, và từng ví phải có số dư `AVAILABLE`/`HELD` đúng bằng tổng ledger tương ứng. `consistent` chỉ đúng khi cả ba điều kiện đều đạt. |
+| **R92** | Dashboard sinh cảnh báo: `LEDGER_INCONSISTENT` (R91 sai), `CUSTODY_MISMATCH` (ví `CUSTODY` khác tổng gốc gói `ACTIVE`), `MATURITY_OVERDUE` (có gói quá hạn), `OUTBOX_BACKLOG` (Kafka bật và sự kiện chờ cũ nhất quá **5 phút**), `WITHDRAWAL_STUCK` (lệnh rút mở cũ nhất quá **2 giờ 15 phút**, tức hạn chờ đối soát R60 cộng 15 phút). Nạp cũ không tạo cảnh báo kẹt. |
+| **R93** | `GET /api/admin/users` chỉ ADMIN, **mới nhất trước** (id giảm dần), lọc tùy chọn `q` (một phần email, không phân biệt hoa thường, tối đa 100 ký tự) và `status`; phân trang `page`/`size`, `size` tối đa 100 (R68). Khóa/mở khóa là **idempotent**: đã ở trạng thái đích thì trả nguyên trạng và không ghi nhật ký; nhiều admin khóa cùng lúc chỉ một dòng nhật ký. |
+| **R94** | Không được khóa **chính mình** hoặc **tài khoản ADMIN** qua API (trả 409). User không tồn tại trả 404 (R68). Kiểm tra sau khi khóa dòng user; thao tác bị từ chối không để lại nhật ký. |
+| **R95** | Khóa user đặt `status = LOCKED` và **thu hồi mọi refresh token** với lý do `USER_LOCKED` trong cùng transaction với dòng nhật ký; đăng nhập và refresh đều bị chặn. Access token đã cấp vẫn dùng được tới khi hết hạn (L7). |
+| **R96** | Mở khóa chỉ đổi `status` về `ACTIVE`; **không** khôi phục refresh token đã thu hồi, user phải đăng nhập lại. Chỉ đăng nhập được nếu email đã xác thực (R76). |
 
 ---
 

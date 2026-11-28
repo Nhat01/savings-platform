@@ -44,6 +44,17 @@ public class User {
     @Column(name = "email_verified_at")
     private Instant emailVerifiedAt;
 
+    @Column(name = "created_at", insertable = false, updatable = false)
+    private Instant createdAt;
+
+    public void lock() {
+        this.status = UserStatus.LOCKED;
+    }
+
+    public void unlock() {
+        this.status = UserStatus.ACTIVE;
+    }
+
     /** Người dùng mới luôn là USER và ACTIVE. Quyền ADMIN chỉ cấp bằng cách khác, không qua đăng ký. */
     public static User register(String email, String passwordHash, String fullName) {
         User user = new User();

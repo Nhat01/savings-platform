@@ -6,6 +6,7 @@ import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -140,7 +141,7 @@ public class ApiExceptionHandler {
     // ---- 404: không thấy, hoặc không thuộc về user (R68) ----
 
     @ExceptionHandler({AccountNotFoundException.class, PaymentNotFoundException.class,
-            ProductNotFoundException.class, WalletNotFoundException.class})
+            ProductNotFoundException.class, WalletNotFoundException.class, UserNotFoundException.class})
     public ProblemDetail onNotFound(RuntimeException e) {
         return problem(HttpStatus.NOT_FOUND, "Not found", e.getMessage());
     }
@@ -170,6 +171,13 @@ public class ApiExceptionHandler {
     public ProblemDetail onDataIntegrity(DataIntegrityViolationException e) {
         log.warn("Database constraint violation", e);
         return problem(HttpStatus.CONFLICT, "Conflict", "The request conflicts with existing data");
+    }
+
+    /** R88: hai người sửa cùng một bản ghi, bên chậm hơn phải tải lại rồi thử lại. */
+    @ExceptionHandler(OptimisticLockingFailureException.class)
+    public ProblemDetail onOptimisticLock(OptimisticLockingFailureException e) {
+        return problem(HttpStatus.CONFLICT, "Conflict",
+                "The resource was modified by someone else. Reload and try again.");
     }
 
     // ---- 422: vi phạm quy tắc nghiệp vụ ----

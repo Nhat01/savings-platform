@@ -65,6 +65,7 @@ public class EmailNotificationService {
             return false;
         }
 
+        // R84: chỉ gửi cho user ACTIVE và đã xác thực email; đánh dấu đã xử lý để không gửi lại.
         // Hiện chưa có bảng tùy chọn nhận thông báo của user, nên mặc định gửi cho mọi user đã xác thực email.
         if (!user.isEmailVerified() || user.getStatus() != UserStatus.ACTIVE) {
             log.info("User {} is not eligible for reminder email (account #{})", user.getId(), event.accountId());

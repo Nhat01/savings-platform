@@ -127,6 +127,19 @@
 
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <!-- Chặn gửi mail thật khi chạy test, kể cả khi shell đang
+                         bật NVEST_MAIL_ENABLED. System property thắng biến
+                         môi trường trong thứ tự ưu tiên của Spring Boot. -->
+                    <systemPropertyVariables>
+                        <nvest.mail.enabled>false</nvest.mail.enabled>
+                    </systemPropertyVariables>
+                </configuration>
+            </plugin>
+
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
                 <configuration>
                     <annotationProcessorPaths>

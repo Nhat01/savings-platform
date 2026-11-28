@@ -17,6 +17,11 @@ import java.util.UUID;
 
 @SpringBootTest(properties = {
         "nvest.scheduling.enabled=false",
+        // Test không bao giờ được gửi mail thật. Máy dev có thể còn biến
+        // NVEST_MAIL_ENABLED/NVEST_MAIL_PROVIDER trong shell sau khi chạy app;
+        // property khai báo ở đây có độ ưu tiên cao hơn biến môi trường nên
+        // luôn dùng LoggingEmailSender thay vì SMTP/Brevo.
+        "nvest.mail.enabled=false",
         // Test nghiệp vụ không cần Kafka. Bật ở đây sẽ khiến KafkaAdmin chờ broker
         // ~30 giây mỗi lần dựng context (và log lỗi) dù test không đụng tới Kafka.
         // Test riêng về Kafka tự bật lại bằng @DynamicPropertySource.

@@ -41,6 +41,9 @@ public class SavingsProduct {
     @Column(name = "status", nullable = false)
     private ProductStatus status = ProductStatus.ON_SALE;
 
+    @Version
+    private long version;
+
     private static final BigDecimal MAX_ANNUAL_RATE = new BigDecimal("0.2000");   // R36
 
     @UpdateTimestamp
